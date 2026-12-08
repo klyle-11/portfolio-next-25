@@ -149,6 +149,9 @@ const api = {
       body: JSON.stringify({ paths: [...new Set(body.paths || [])] })
     });
     const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      throw httpError(502, `${SITE_URL} rejected REVALIDATE_SECRET. It must be the same 32+ character value in admin/.env and in Vercel's environment variables, and Vercel needs a redeploy after it changes.`);
+    }
     if (!res.ok) throw httpError(502, data.error || `Site refresh failed (${res.status})`);
     return data;
   }
