@@ -34,12 +34,12 @@ With no Supabase env vars set, the site reads markdown from `posts/`, so it work
 ## Blog setup (one time)
 
 1. Create a Supabase project, then run `supabase/schema.sql` in Dashboard → SQL Editor.
-2. Copy the project URL, the `anon` key and the `service_role` key (Project Settings → API Keys).
+2. In Project Settings → API Keys, copy the project URL and the publishable key (`sb_publishable_…`), and create a secret key (`sb_secret_…`) named `admin`.
 3. Generate a revalidate secret: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-4. In Vercel → Settings → Environment Variables, add `SUPABASE_URL`, `SUPABASE_ANON_KEY` (anon, **not** service) and `REVALIDATE_SECRET`, then redeploy.
-5. Create the admin config: `cp admin/.env.example admin/.env` and fill in `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SITE_URL` (your Vercel URL) and the same `REVALIDATE_SECRET`.
-6. Import the existing posts: `SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run migrate-posts`
-7. For the site to show Supabase posts locally, put `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `.env.local` at the repo root.
+4. In Vercel → Settings → Environment Variables, add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (publishable, **never** a secret key) and `REVALIDATE_SECRET`, then redeploy.
+5. Create the admin config: `cp admin/.env.example admin/.env` and fill in `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SITE_URL` (your Vercel URL) and the same `REVALIDATE_SECRET`.
+6. Import the existing posts: `npm run migrate-posts` (reads `admin/.env`)
+7. For the site to show Supabase posts locally, put `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `.env.local` at the repo root.
 
 ## Writing posts (the admin)
 
@@ -56,7 +56,7 @@ The admin shows your site (live, or `localhost:3000`) with the editor docked on 
 - **Resume:** click the small ⤒ next to "resume" in the preview's header to upload a new PDF. `/resume` on the site always serves the latest one.
 - **Code blocks:** type ````java` (or js, python, …) and press Enter for a syntax-colored block. In rtf mode, pick the language from the toolbar. Switch to `.md` to edit the raw markdown.
 
-There is no login: the admin only listens on `127.0.0.1`, and the service key lives in `admin/.env` on your machine (gitignored, excluded from Vercel via `.vercelignore`). The public site only has the read-only anon key. Publishing calls `/api/revalidate` on the site, so changes go live immediately. Press Ctrl/Cmd+S to save. See [`admin/README.md`](admin/README.md) for the security model, editor shortcuts, images and the desktop app.
+There is no login: the admin only listens on `127.0.0.1`, and the secret key lives in `admin/.env` on your machine (gitignored, excluded from Vercel via `.vercelignore`). The public site only has the read-only publishable key. Publishing calls `/api/revalidate` on the site, so changes go live immediately. Press Ctrl/Cmd+S to save. See [`admin/README.md`](admin/README.md) for the security model, editor shortcuts, images and the desktop app.
 
 ## Deploy
 
@@ -66,6 +66,6 @@ npx vercel --prod
 
 ## Troubleshooting
 
-- **Site shows old posts:** `SUPABASE_URL`/`SUPABASE_ANON_KEY` aren't set for that environment, so it's falling back to `posts/`.
+- **Site shows old posts:** `SUPABASE_URL`/`SUPABASE_PUBLISHABLE_KEY` aren't set for that environment, so it's falling back to `posts/`.
 - **Publish doesn't update the live site:** check `SITE_URL` and `REVALIDATE_SECRET` in `admin/.env` match Vercel (secret must be 32+ chars).
 - **Port in use:** set `ADMIN_PORT` in `admin/.env` (the desktop app expects 4317).
