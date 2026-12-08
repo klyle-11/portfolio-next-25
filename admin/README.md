@@ -8,15 +8,15 @@ Local-only editor for the portfolio blog. Write in rich text (or type/paste mark
  your machine                                   the internet
 ┌───────────────────────────────┐             ┌──────────────────────────┐
 │ Blog Admin (Tauri or browser) │             │ Vercel site              │
-│        │ /api (127.0.0.1)     │             │  anon key → read         │
-│ server.mjs ── service key ────┼── write ──▶ │  published posts only    │
+│        │ /api (127.0.0.1)     │             │  publishable key → read  │
+│ server.mjs ── secret key ─────┼── write ──▶ │  published posts only    │
 │  (admin/.env, never deployed) │             │  /api/revalidate needs   │
 └───────────────────────────────┘             │  REVALIDATE_SECRET       │
                                               └──────────────────────────┘
 ```
 
-- **Writes happen only from your machine.** The Supabase service key is read from `admin/.env` by `server.mjs` and never sent to the UI, the Tauri binary, git, or Vercel.
-- **The live site can't write.** It only gets the anon key. Row-level security lets that key read published posts and nothing else, and write access is revoked from the anon role at the database level.
+- **Writes happen only from your machine.** The Supabase secret key is read from `admin/.env` by `server.mjs` and never sent to the UI, the Tauri binary, git, or Vercel.
+- **The live site can't write.** It only gets the publishable key, and refuses to start with a secret key. Row-level security lets that key read published posts and nothing else, and write access is revoked from the anon role at the database level.
 - **The admin server listens only on `127.0.0.1`.** Other sites open in your browser can't use it: it checks the Host and Origin headers and requires a custom header that browsers won't let other sites send.
 - **The admin code never ships with the site.** `.vercelignore` excludes `admin/`, and nothing under `pages/` imports it.
 - **`/api/revalidate` on the site can only refresh pages** from what's already public. It needs a 32+ character secret.
@@ -27,21 +27,21 @@ There's no login because nothing reachable from the internet can write.
 
 1. **Create a Supabase project** at supabase.com (the free tier is fine).
 2. **Create the table:** open Dashboard → SQL Editor, paste `supabase/schema.sql`, and run it.
-3. **Get your keys:** go to Dashboard → Project Settings → API Keys and copy the project URL, the `anon`/publishable key, and the `service_role`/secret key.
+3. **Get your keys:** go to Dashboard → Project Settings → API Keys and copy the project URL and the publishable key (`sb_publishable_…`), then create a secret key named `admin` and copy it (`sb_secret_…`).
 4. **Make a revalidate secret:** `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
 5. **Vercel → Project → Settings → Environment Variables:**
    - `SUPABASE_URL`
-   - `SUPABASE_ANON_KEY` (the anon key, **not** the service key)
+   - `SUPABASE_PUBLISHABLE_KEY` (the publishable key, **never** a secret key)
    - `REVALIDATE_SECRET`
 
    Then redeploy.
-6. **Local admin config:** `cp admin/.env.example admin/.env` and fill in `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SITE_URL` and `REVALIDATE_SECRET`.
+6. **Local admin config:** `cp admin/.env.example admin/.env` and fill in `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SITE_URL` and `REVALIDATE_SECRET`.
 7. **Move the existing posts** into Supabase (run from the repo root):
    ```sh
-   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run migrate-posts
+   npm run migrate-posts   # reads admin/.env
    ```
 
-Until `SUPABASE_URL` and `SUPABASE_ANON_KEY` are set, the site keeps reading the `posts/` folder like before.
+Until `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are set, the site keeps reading the `posts/` folder like before.
 
 ## Running it
 

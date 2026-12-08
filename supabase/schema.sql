@@ -1,8 +1,8 @@
 -- Blog schema. Paste into Supabase dashboard → SQL Editor → Run. Safe to re-run.
 --
 -- Access model:
---   * the public site uses the anon key → can only SELECT published posts
---   * nothing can write except the service_role key, which lives only in admin/.env
+--   * the public site uses the publishable key (anon role) → can only SELECT published posts
+--   * nothing can write except the secret key (service_role role), which lives only in admin/.env
 --     on your own machine (service_role bypasses RLS; no write policies exist for anyone else)
 
 -- Posts: blog posts and project write-ups (kind). Dates kept as separate facts:
@@ -86,20 +86,20 @@ create policy "published posts are public" on public.posts
 -- belt and braces: even if a write policy were added by mistake, these roles can't write
 revoke insert, update, delete, truncate on public.posts from anon, authenticated;
 
--- Images uploaded from the editor: public read via URL, uploads only with the service_role key
+-- Images uploaded from the editor: public read via URL, uploads only with the secret key
 -- (there are deliberately no insert/update/delete policies on storage.objects for this bucket).
 insert into storage.buckets (id, name, public)
 values ('post-images', 'post-images', true)
 on conflict (id) do nothing;
 
 -- Files the admin replaces in place, like the resume (site-files/resume.pdf, served at /resume).
--- Public read, uploads only with the service_role key, PDFs only.
+-- Public read, uploads only with the secret key, PDFs only.
 insert into storage.buckets (id, name, public, allowed_mime_types)
 values ('site-files', 'site-files', true, array['application/pdf'])
 on conflict (id) do nothing;
 
 -- Editable text blocks on site pages (bio, project blurbs…), keyed like "home.bio".
--- Same access model as posts: anyone can read, only the service_role key can write.
+-- Same access model as posts: anyone can read, only the secret key can write.
 create table if not exists public.site_blocks (
   key         text primary key check (key ~ '^[a-z0-9]+([.-][a-z0-9]+)*$'),
   content_md  text not null default '',
@@ -121,7 +121,7 @@ revoke insert, update, delete, truncate on public.site_blocks from anon, authent
 
 -- Admin-only log of each post: when it was drafted, every public/private switch and every
 -- project date it has had. Written by the database itself, so no client can skip it.
--- No policies, so only the service_role key (the local admin) can read it.
+-- No policies, so only the secret key (the local admin) can read it.
 drop table if exists public.post_date_history;
 drop function if exists public.log_post_date();
 

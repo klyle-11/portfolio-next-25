@@ -1,4 +1,4 @@
-// Local-only admin server. Holds the Supabase service_role key (from admin/.env) and is the
+// Local-only admin server. Holds the Supabase secret key (from admin/.env) and is the
 // only thing that can write posts. The editor UI talks to it over /api; the key never reaches
 // the browser/webview and nothing here is deployed to Vercel.
 //
@@ -14,7 +14,13 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DEV = process.argv.includes('--dev');
 
 loadEnv(path.join(ROOT, '.env'));
-const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SITE_URL = '', REVALIDATE_SECRET = '' } = process.env;
+const { SUPABASE_URL, SITE_URL = '', REVALIDATE_SECRET = '' } = process.env;
+// SUPABASE_SECRET_KEY is the new sb_secret_… key; the legacy service_role JWT
+// (SUPABASE_SERVICE_ROLE_KEY) still works until Supabase retires it in early 2027.
+const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const KEY_PROBLEM = SUPABASE_KEY.startsWith('sb_publishable_')
+  ? 'SUPABASE_SECRET_KEY in admin/.env is a publishable key. The admin needs a secret key (sb_secret_…).'
+  : '';
 const PORT = Number(process.env.ADMIN_PORT) || 4317;
 const HOST = '127.0.0.1'; // never listen on the network
 const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
@@ -37,8 +43,8 @@ function loadEnv(file) {
 
 // new-style secret keys (sb_secret_…) go in `apikey` only; legacy service_role JWTs also as a bearer token
 const supabaseHeaders = () => ({
-  apikey: SUPABASE_SERVICE_ROLE_KEY,
-  ...(SUPABASE_SERVICE_ROLE_KEY.startsWith('sb_') ? {} : { Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}` })
+  apikey: SUPABASE_KEY,
+  ...(SUPABASE_KEY.startsWith('sb_') ? {} : { Authorization: `Bearer ${SUPABASE_KEY}` })
 });
 
 async function supabase(pathname, { method = 'GET', headers = {}, body } = {}) {
@@ -68,7 +74,7 @@ const isSitePath = p => typeof p === 'string' && /^\/((blog\/)?[a-z0-9]+(-[a-z0-
 
 const api = {
   'GET /api/health': async () => ({
-    configured: Boolean(SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY),
+    configured: Boolean(SUPABASE_URL && SUPABASE_KEY && !KEY_PROBLEM),
     siteUrl: SITE_URL.replace(/\/$/, ''),
     canRevalidate: Boolean(SITE_URL && REVALIDATE_SECRET)
   }),
@@ -202,9 +208,10 @@ async function handleApi(req, res, url) {
   if (id && !(segments[2] === 'blocks' ? isBlockKey(id) : isUuid(id))) return send(res, 400, { error: 'Bad id' });
 
   try {
-    if (routeKey !== 'GET /api/health' && !(SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY)) {
-      throw httpError(500, 'Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in admin/.env');
+    if (routeKey !== 'GET /api/health' && !(SUPABASE_URL && SUPABASE_KEY)) {
+      throw httpError(500, 'Set SUPABASE_URL and SUPABASE_SECRET_KEY in admin/.env');
     }
+    if (routeKey !== 'GET /api/health' && KEY_PROBLEM) throw httpError(500, KEY_PROBLEM);
     const isJson = (req.headers['content-type'] || '').startsWith('application/json');
     const body = isJson ? JSON.parse((await readBody(req, 5 * 1024 * 1024)).toString() || '{}') : {};
     send(res, 200, await route({ req, url, id, body }));

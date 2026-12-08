@@ -30,7 +30,7 @@ export default function App() {
           {error ? (
             <p>Can't reach the local admin server: {error}. Start it with <code>npm run admin</code> from the repo root.</p>
           ) : (
-            <p>Copy <code>admin/.env.example</code> to <code>admin/.env</code>, fill in your Supabase URL and service role key, then restart.</p>
+            <p>Copy <code>admin/.env.example</code> to <code>admin/.env</code>, fill in your Supabase URL and secret key (<code>sb_secret_…</code>, not the publishable one), then restart.</p>
           )}
         </div>
       </div>

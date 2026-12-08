@@ -1,8 +1,8 @@
 // One-off: copy posts/*.md into the Supabase posts table (as published posts).
 //
-//   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/migrate-posts.mjs
+//   SUPABASE_URL=... SUPABASE_SECRET_KEY=sb_secret_... node scripts/migrate-posts.mjs
 //
-// The service role key can write everything — keep it out of the repo and out of Vercel.
+// The secret key can write everything — keep it out of the repo and out of Vercel.
 // Re-running updates existing rows (matched by slug).
 
 import fs from 'fs';
@@ -19,13 +19,15 @@ if (fs.existsSync(envFile)) {
   }
 }
 
-const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
-if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-  console.error('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (or fill in admin/.env)');
+const { SUPABASE_URL } = process.env;
+// legacy SUPABASE_SERVICE_ROLE_KEY still accepted until Supabase retires it in early 2027
+const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!SUPABASE_URL || !SUPABASE_KEY) {
+  console.error('Set SUPABASE_URL and SUPABASE_SECRET_KEY (or fill in admin/.env)');
   process.exit(1);
 }
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
 
 const dir = path.join(process.cwd(), 'posts');
 const rows = fs.readdirSync(dir)
