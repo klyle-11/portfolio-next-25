@@ -60,12 +60,17 @@ export default function BlocksPanel({ path, pageBlocks, focusBlock, onSiteChange
       const row = await saveBlock({ key: selected, content_md: content, path });
       setSaved(s => ({ ...s, [row.key]: row }));
       setDirty(false);
-      const res = await revalidate([row.path]);
-      if (res.skipped) {
-        setNotice({ kind: 'ok', text: 'Saved (set SITE_URL and REVALIDATE_SECRET in admin/.env to refresh the site)' });
-      } else {
-        setNotice({ kind: 'ok', text: 'Saved — live on the site' });
-        onSiteChanged(row.path);
+      // the text is in Supabase now; a failed refresh only means the live page lags until the next rebuild
+      try {
+        const res = await revalidate([row.path]);
+        if (res.skipped) {
+          setNotice({ kind: 'ok', text: 'Saved (set SITE_URL and REVALIDATE_SECRET in admin/.env to refresh the site)' });
+        } else {
+          setNotice({ kind: 'ok', text: 'Saved — live on the site' });
+          onSiteChanged(row.path);
+        }
+      } catch (err) {
+        setNotice({ kind: 'error', text: `Saved, but the site didn't refresh: ${err.message}` });
       }
     } catch (err) {
       setNotice({ kind: 'error', text: err.message });
