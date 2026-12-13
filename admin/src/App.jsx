@@ -41,7 +41,9 @@ export default function App() {
 }
 
 function Dashboard({ siteUrl }) {
-  const [source, setSource] = useState(() => stored('admin.source', siteUrl ? 'live' : 'local'));
+  const [storedSource, setSource] = useState(() => stored('admin.source', siteUrl ? 'live' : 'local'));
+  // without SITE_URL there is no live site to show, only the local dev server
+  const source = siteUrl ? storedSource : 'local';
   const [size, setSize] = useState(() => stored('admin.panel', 'side'));
   const [tab, setTab] = useState(() => stored('admin.tab', 'page'));
   const [page, setPage] = useState({ path: '/', blocks: [] });
@@ -99,7 +101,7 @@ function Dashboard({ siteUrl }) {
       try {
         const check = await checkSite(source, previewPath);
         issue = check.problem || `${check.url} loaded, but the page didn't connect to the admin. It may be a deploy from before the admin preview existed, or a script error on the page: open Developer → Developer Tools (Ctrl/⌘+Alt+I) and look at the console.`;
-        if (source === 'live' && !check.siteUrlSet) issue = `SITE_URL isn't set in admin/.env, so "Live site" shows localhost:3000 too. ${issue}`;
+        if (!check.siteUrlSet) issue += ' To preview your deployed site instead, add a SITE_URL line to admin/.env with its address (e.g. SITE_URL=https://your-site.vercel.app) and restart the admin.';
       } catch (err) {
         issue = `Couldn't check the preview: ${err.message}`;
       }
@@ -150,7 +152,7 @@ function Dashboard({ siteUrl }) {
           <button onClick={() => onSiteChanged(page.path)} title="Reload the preview">↻</button>
           <button onClick={() => openExternal(base + page.path)}>Open in browser ↗</button>
           <select value={source} onChange={e => { setSource(e.target.value); setPreviewPath('/'); }} aria-label="Preview source">
-            <option value="live">Live site</option>
+            <option value="live" disabled={!siteUrl}>{siteUrl ? 'Live site' : 'Live site (add SITE_URL to admin/.env)'}</option>
             <option value="local">localhost:3000</option>
           </select>
         </div>
@@ -178,9 +180,11 @@ function Dashboard({ siteUrl }) {
               <p>{previewIssue}</p>
               <div className="preview-issue-actions">
                 <button onClick={() => onSiteChanged(previewPath)}>Retry</button>
-                <button onClick={() => { setSource(source === 'live' ? 'local' : 'live'); setPreviewPath('/'); }}>
-                  Switch to {source === 'live' ? 'localhost:3000' : 'live site'}
-                </button>
+                {siteUrl && (
+                  <button onClick={() => { setSource(source === 'live' ? 'local' : 'live'); setPreviewPath('/'); }}>
+                    Switch to {source === 'live' ? 'localhost:3000' : 'live site'}
+                  </button>
+                )}
               </div>
             </div>
           </div>
