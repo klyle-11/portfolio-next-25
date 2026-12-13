@@ -61,6 +61,10 @@ npm run app:install  # build it and install it (same as `npm run build:admin:app
 
 The desktop app starts `server.mjs` from this folder itself, so keep the repo where it was when you built the app. Node also needs to be installed. Building the desktop app needs Rust plus the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
 
+## When the preview is blank
+
+If the site doesn't connect within a few seconds, the preview shows why: nothing running on localhost:3000 (`npm run dev` from the repo root), `SITE_URL` not set, a Vercel URL behind Deployment Protection, or a deploy that doesn't allow framing by the admin yet. For anything else, open **Developer → Developer Tools** (Ctrl/⌘+Alt+I) in the desktop app; the console's frame picker lets you inspect the site preview too.
+
 ## Writing
 
 - **Markdown shortcuts while typing:** `#`/`##`/`###` + space, `- `, `1. `, `> `, ` ``` `, `---`, `**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, `[text](url)`, `![alt](url)`

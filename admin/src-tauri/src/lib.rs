@@ -3,6 +3,7 @@ use std::path::Path;
 use std::process::{Child, Command};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+use tauri::menu::{Menu, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 // Must match ADMIN_PORT in admin/.env (default 4317) and the remote URL in capabilities/default.json
@@ -42,12 +43,30 @@ fn start_server() -> std::io::Result<Child> {
     }
 }
 
+// The OS's standard menus (Edit keeps copy/paste working on macOS) plus a Developer menu.
+// Developer Tools inspects the admin and the site preview inside it (pick the frame in the console).
+fn build_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::default(app)?;
+    let developer = SubmenuBuilder::new(app, "Developer")
+        .item(&MenuItemBuilder::with_id("reload", "Reload").accelerator("CmdOrCtrl+R").build(app)?)
+        .item(&PredefinedMenuItem::separator(app)?)
+        .item(
+            &MenuItemBuilder::with_id("devtools", "Developer Tools")
+                .accelerator("CmdOrCtrl+Alt+I")
+                .build(app)?,
+        )
+        .build()?;
+    menu.append(&developer)?;
+    Ok(menu)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(ServerProcess(Mutex::new(None)))
         .setup(|app| {
+            app.set_menu(build_menu(app.handle())?)?;
             // under `tauri dev` (or with `npm start` already running) the server is up already
             if !server_running() {
                 let child = start_server()?;
@@ -67,6 +86,22 @@ pub fn run() {
                 .min_inner_size(820.0, 520.0)
                 .build()?;
             Ok(())
+        })
+        .on_menu_event(|app, event| {
+            let Some(window) = app.get_webview_window("main") else { return };
+            match event.id().as_ref() {
+                "devtools" => {
+                    if window.is_devtools_open() {
+                        window.close_devtools();
+                    } else {
+                        window.open_devtools();
+                    }
+                }
+                "reload" => {
+                    let _ = window.eval("location.reload()");
+                }
+                _ => {}
+            }
         })
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

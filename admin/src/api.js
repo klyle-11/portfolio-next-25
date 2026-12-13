@@ -53,3 +53,7 @@ export const uploadResume = file => request('/api/resume', {
 
 // Ask the live site to re-render these pages now instead of waiting for a redeploy.
 export const revalidate = paths => request('/api/revalidate', { method: 'POST', body: { paths } });
+
+// Diagnose a preview that stays blank (see /api/site-check in server.mjs).
+export const checkSite = (source, path) =>
+  request(`/api/site-check?source=${source}&path=${encodeURIComponent(path)}`);

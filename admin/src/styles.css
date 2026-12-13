@@ -44,7 +44,13 @@ a:hover { color: var(--highlight); }
 select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
 
 .split { flex: 1; min-height: 0; display: flex; }
+.preview-wrap { flex: 1; min-width: 0; position: relative; display: flex; }
 .preview { flex: 1; min-width: 0; border: none; background: #fffffc; }
+.preview-issue { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(255, 255, 252, 0.92); }
+.preview-issue .card { max-width: 520px; }
+.preview-issue h2 { margin-top: 0; font-size: 1.2rem; }
+.preview-issue p { overflow-wrap: anywhere; }
+.preview-issue-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .panel {
   display: flex; flex-direction: column; min-width: 340px; max-width: 100%;
   border-left: 2px solid var(--rule); background: var(--bg);

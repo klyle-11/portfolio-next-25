@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getHealth, uploadResume } from './api';
+import { checkSite, getHealth, uploadResume } from './api';
 import { openExternal, resolveSiteUrl } from './site';
 import Workspace from './components/Workspace';
 import BlocksPanel from './components/BlocksPanel';
@@ -50,6 +50,8 @@ function Dashboard({ siteUrl }) {
   const [focusBlock, setFocusBlock] = useState(null);
   const [postRequest, setPostRequest] = useState(null); // { action: 'new', kind } | { action: 'open', slug }
   const [toast, setToast] = useState(null);
+  const [previewIssue, setPreviewIssue] = useState(null); // why the preview looks blank, if it does
+  const bridged = useRef(false); // the site in the preview has said hello
   const frame = useRef(null);
   const resumeInput = useRef(null);
 
@@ -66,6 +68,8 @@ function Dashboard({ siteUrl }) {
       if (e.origin !== origin || e.source !== frame.current?.contentWindow) return;
       const msg = e.data || {};
       if (msg.type === 'site:page') {
+        bridged.current = true;
+        setPreviewIssue(null);
         setPage({ path: msg.path, blocks: Array.isArray(msg.blocks) ? msg.blocks : [] });
       } else if (msg.type === 'site:add-post' && (msg.kind === 'project' || msg.kind === 'blog')) {
         openPost({ action: 'new', kind: msg.kind });
@@ -82,6 +86,27 @@ function Dashboard({ siteUrl }) {
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, [origin, size]);
+
+  // A frame the site refuses to be shown in, or a server that isn't running, just shows up blank.
+  // If the site hasn't said hello a few seconds after (re)loading, ask the admin server why.
+  useEffect(() => {
+    bridged.current = false;
+    setPreviewIssue(null);
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (bridged.current) return;
+      let issue;
+      try {
+        const check = await checkSite(source, previewPath);
+        issue = check.problem || `${check.url} loaded, but the page didn't connect to the admin. It may be a deploy from before the admin preview existed, or a script error on the page: open Developer → Developer Tools (Ctrl/⌘+Alt+I) and look at the console.`;
+        if (source === 'live' && !check.siteUrlSet) issue = `SITE_URL isn't set in admin/.env, so "Live site" shows localhost:3000 too. ${issue}`;
+      } catch (err) {
+        issue = `Couldn't check the preview: ${err.message}`;
+      }
+      if (!cancelled && !bridged.current) setPreviewIssue(issue);
+    }, 6000);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [source, previewPath, reloadKey]);
 
   // switch the panel to the post editor with a new or existing post
   function openPost(request) {
@@ -137,6 +162,7 @@ function Dashboard({ siteUrl }) {
       </header>
 
       <div className="split">
+        <div className="preview-wrap" style={{ display: size === 'full' ? 'none' : undefined }}>
         <iframe
           ref={frame}
           key={`${base}-${reloadKey}`}
@@ -144,8 +170,22 @@ function Dashboard({ siteUrl }) {
           title="Site preview"
           src={base + previewPath}
           onLoad={hello}
-          style={{ display: size === 'full' ? 'none' : undefined }}
         />
+        {previewIssue && (
+          <div className="preview-issue" role="alert">
+            <div className="card">
+              <h2>The preview isn't showing</h2>
+              <p>{previewIssue}</p>
+              <div className="preview-issue-actions">
+                <button onClick={() => onSiteChanged(previewPath)}>Retry</button>
+                <button onClick={() => { setSource(source === 'live' ? 'local' : 'live'); setPreviewPath('/'); }}>
+                  Switch to {source === 'live' ? 'localhost:3000' : 'live site'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        </div>
 
         {panelOpen && (
           <aside className="panel" style={{ width: SIZES[size] }}>

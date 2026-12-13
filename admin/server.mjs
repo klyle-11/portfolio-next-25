@@ -147,6 +147,56 @@ const api = {
     return { uploaded: true, updated_at: new Date().toISOString(), size: bytes.length };
   },
 
+  // Why is the preview blank? Load the page the preview shows and look for what would stop
+  // it appearing in a frame here. Only checks SITE_URL or the local dev server, never any other URL.
+  'GET /api/site-check': async ({ url }) => {
+    const source = url.searchParams.get('source') === 'live' ? 'live' : 'local';
+    const base = source === 'live' && SITE_URL ? SITE_URL.replace(/\/$/, '') : 'http://localhost:3000';
+    const pagePath = isSitePath(url.searchParams.get('path')) ? url.searchParams.get('path') : '/';
+    const target = base + pagePath;
+    const result = { source, url: target, siteUrlSet: Boolean(SITE_URL), reachable: false, status: null, problem: null };
+    let res;
+    try {
+      res = await fetch(target, { redirect: 'manual', signal: AbortSignal.timeout(8000) });
+    } catch (err) {
+      const cause = err.cause?.code || err.name;
+      result.problem = cause === 'ECONNREFUSED'
+        ? `Nothing is running at ${base}.` + (base.includes('localhost:3000') ? ' Start the site with `npm run dev` from the repo root.' : '')
+        : cause === 'TimeoutError' ? `${base} didn't answer within 8 seconds.`
+        : `Couldn't load ${target}: ${cause || err.message}`;
+      return result;
+    }
+    result.reachable = true;
+    result.status = res.status;
+    const location = res.headers.get('location');
+    if (res.status >= 300 && res.status < 400 && location) {
+      const to = new URL(location, target);
+      if (to.origin !== new URL(base).origin) {
+        result.problem = `${target} redirects to ${to.origin}${to.hostname.endsWith('vercel.com') ? ' (Vercel Deployment Protection: use your production domain as SITE_URL, or turn protection off for it)' : ''}. The preview can only show ${new URL(base).origin}.`;
+        return result;
+      }
+    }
+    if (res.status === 401 || res.status === 403) {
+      result.problem = `${target} answered ${res.status}. If it's on Vercel, Deployment Protection may be on for that URL: use your production domain as SITE_URL.`;
+      return result;
+    }
+    if (res.status >= 500) {
+      result.problem = `${target} answered ${res.status} (a server error on the site — check its logs / the \`npm run dev\` terminal).`;
+      return result;
+    }
+    const xfo = res.headers.get('x-frame-options');
+    if (xfo) {
+      result.problem = `${target} sends X-Frame-Options: ${xfo}, which stops it showing inside the admin.`;
+      return result;
+    }
+    const ancestors = (res.headers.get('content-security-policy') || '').split(';').map(d => d.trim())
+      .find(d => d.startsWith('frame-ancestors'));
+    if (ancestors && !ancestors.includes('*') && !ancestors.includes(`127.0.0.1:${PORT}`)) {
+      result.problem = `${target} only allows being framed by: ${ancestors.replace('frame-ancestors', '').trim() || 'nobody'}. It needs http://127.0.0.1:${PORT} (see next.config.js) — redeploy if that change isn't live yet.`;
+    }
+    return result;
+  },
+
   'POST /api/revalidate': async ({ body }) => {
     if (!SITE_URL || !REVALIDATE_SECRET) return { skipped: true };
     const res = await fetch(`${SITE_URL.replace(/\/$/, '')}/api/revalidate`, {
